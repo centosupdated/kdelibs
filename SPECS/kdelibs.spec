@@ -34,7 +34,7 @@
 
 Summary: KDE Libraries
 Version: 4.10.5
-Release: 1%{?dist}
+Release: 6%{?dist}
 
 Name: kdelibs
 Epoch: 6
@@ -109,11 +109,6 @@ Patch20: kdelibs-4.10.0-cmake.patch
 # -DCMAKE_SKIP_RPATH:BOOL=ON (finally)
 Patch27: kdelibs-4.10.0-no_rpath.patch
 
-## libplasma PackageKit integration
-# Add an API (currently private) for installing missing Plasma engines.
-# https://git.reviewboard.kde.org/r/102175/
-Patch40: 0001-Add-an-API-currently-private-for-installing-missing-.patch
-
 # Trigger installation of missing components when installing a package.
 # https://git.reviewboard.kde.org/r/102291/
 Patch41: 0002-Trigger-installation-of-missing-components-when-inst.patch
@@ -150,6 +145,15 @@ Patch59: kdelibs-4.9.3-kcm_ssl.patch
 
 # disable dot to reduce apidoc size
 Patch61: kdelibs-4.9.3-dot.patch
+
+# make kpac dhcp helper full relro
+Patch62: kdelibs-4.10.5-kpac-relro.patch
+
+# make cmake generated files multilib friendly
+Patch63: kdelibs-4.10.5-cmake-multilib.patch
+
+# disable strict aliasing for type punned sources
+Patch64: kdelibs-4.10.5-type-punning.patch
 
 ## upstream
 
@@ -347,6 +351,9 @@ sed -i -e "s|@@VERSION_RELEASE@@|%{version}-%{release}|" kio/kio/kprotocolmanage
 %patch55 -p1 -b .FindSamba-samba4
 %patch59 -p1 -b .filter
 %patch61 -p1 -b .dot
+%patch62 -p1 -b .relro
+%patch63 -p1 -b .multilib
+%patch64 -p2 -b .type_pun
 
 # upstream patches
 %patch090 -p1 -R -b .return-not-break.-copy-paste-error
@@ -379,7 +386,7 @@ make %{?_smp_mflags} -C %{_target_platform}
 
 # build apidocs
 %if 0%{?apidocs}
-export QTDOCDIR="%{?_qt4_docdir}%{?!_qt4_docdir:%(pkg-config --variable=docdir Qt)}"
+export QTDOCDIR="%{?_qt4_docdir}%{?!_qt4_docdir:%(pkg-config --variable=docdir Qt 2>/dev/null)}"
 %if 0%{?apidocs_qch}
 export PROJECT_NAME="%{name}"
 export PROJECT_VERSION="%{version}%{?alphatag}"
@@ -451,6 +458,10 @@ do
 done
 %endif
 %endif
+
+#the targets are different for each arch, evaluated all at once
+mv "%{buildroot}%{_kde4_appsdir}/cmake/modules/KDELibs4LibraryTargets-release.cmake" \
+   "%{buildroot}%{_kde4_appsdir}/cmake/modules/KDELibs4LibraryTargets-%{_arch}.cmake"
 
 
 %post
@@ -593,6 +604,29 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 
 
 %changelog
+* Tue Jan 28 2014 Daniel Mach <dmach@redhat.com> - 6:4.10.5-6
+- Mass rebuild 2014-01-24
+
+* Wed Jan 08 2014 Martin Briza <mbriza@redhat.com> - 4.10.5-5
+- fixed a typo in Summary
+- removed an unused patch
+- Resolves: #884052
+
+* Wed Jan 08 2014 Martin Briza <mbriza@redhat.com> - 4.10.5-4
+- use a better way to figure out if lib or lib64 should be used
+- use -fno-strict-aliasing for type punned source files
+- Resolves: #884052
+
+* Wed Jan 08 2014 Martin Briza <mbriza@redhat.com> - 4.10.5-3
+- make kpac_dhcp_helper full relro
+- set the variables in the generated cmake files to contain both 64b and 32b paths
+- hide "command not found" for one pkg-config invocation in the spec
+- fix macro expansion in the spec changelog
+- Resolves: #884052
+
+* Fri Dec 27 2013 Daniel Mach <dmach@redhat.com> - 6:4.10.5-2
+- Mass rebuild 2013-12-27
+
 * Sun Jun 30 2013 Than Ngo <than@redhat.com> - 4.10.5-1
 - 4.10.5
 
@@ -1402,7 +1436,7 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - KDE 4.4 beta1 (4.3.80)
 
 * Wed Nov 25 2009 Rex Dieter <rdieter@fedoraproject.org> - 4.3.75-0.2.svn1048496
-- -devel: Provides: kdelibs4-devel%{?_isa} ...
+- -devel: Provides: kdelibs4-devel%%{?_isa} ...
 - Obsoletes: kdelibs-experimental(-devel) < 4.3.75
 
 * Fri Nov 20 2009 Ben Boeckel <MathStuf@gmail.com> - 4.3.75-0.1.svn1048496
