@@ -1,4 +1,4 @@
-%define attica_ver 0.4.0
+%define attica_ver 0.4.2
 %define dbusmenu_qt_ver 0.9.0
 %define phonon_ver 4.6.0
 %define qt4_ver 4.8.1
@@ -6,8 +6,10 @@
 %define soprano_ver 2.8.0
 %define strigi_ver 0.7.0
 %define apidocs 1
-%if 0%{?fedora}
+%if 0%{?epel} || 0%{?fedora}
 %define webkit 1
+%endif
+%if 0%{?fedora}
 %define herqq 1
 %endif
 # to build/include QCH apidocs or not (currently broken)
@@ -20,9 +22,7 @@
 %endif
 %if 0%{?rhel} == 6
 %define hal 1
-%define cmake cmake28
 %else
-%define cmake cmake
 %define upower 1
 %endif
 
@@ -31,10 +31,16 @@
 %global soprano_version %(pkg-config --modversion soprano 2>/dev/null || echo %{soprano_ver})
 %global strigi_version %(pkg-config --modversion libstreams 2>/dev/null || echo %{strigi_ver})
 %global dbusmenu_qt_version %(pkg-config --modversion dbusmenu-qt 2>/dev/null || echo %{dbusmenu_qt_ver})
+%global rpm_macros_dir %(d=%{_rpmconfigdir}/macros.d; [ -d $d ] || d=%{_sysconfdir}/rpm; echo $d)
+
+# trim changelog included in binary rpms
+%global _changelog_trimtime %(date +%s -d "1 year ago")
 
 Summary: KDE Libraries
-Version: 4.10.5
-Release: 6%{?dist}
+# shipped with kde applications, version...
+%global apps_version 15.04.1
+Version: 4.14.8
+Release: 4%{?dist}
 
 Name: kdelibs
 Epoch: 6
@@ -51,7 +57,11 @@ URL:     http://www.kde.org/
 %else
 %global stable stable
 %endif
-Source0: http://download.kde.org/%{stable}/%{version}/src/kdelibs-%{version}.tar.xz
+Source0: http://download.kde.org/%{stable}/applications/%{apps_version}/src/kdelibs-%{version}.tar.xz
+
+Source1: macros.kdelibs4
+
+Source10: SOLID_HAL_LEGACY.sh
 
 BuildRequires: kde4-macros(api) >= 2
 BuildRequires: kde-filesystem >= 4-23
@@ -70,12 +80,15 @@ Requires: hunspell
 Requires: media-player-info
 # beware of possible bootstrapping problems
 # moved back to kde-runtime
-#Requires: oxygen-icon-theme >= %{version} 
-Requires: phonon%{?_isa} >= %{phonon_version} 
-Requires: shared-desktop-ontologies >= %{shared_desktop_ontologies_version} 
+#Requires: oxygen-icon-theme >= %{version}
+Requires: phonon%{?_isa} >= %{phonon_version}
 Requires: shared-mime-info
-Requires: soprano%{?_isa} >= %{soprano_version} 
-Requires: strigi-libs%{?_isa} >= %{strigi_version} 
+Requires: strigi-libs%{?_isa} >= %{strigi_version}
+%if ! 0%{?nepomuk}
+Requires: shared-desktop-ontologies >= %{shared_desktop_ontologies_version}
+Requires: soprano%{?_isa} >= %{soprano_version}
+%endif
+
 
 # make kdelibs-devel parallel-installable with kdelibs3-devel
 Patch0: kdelibs-4.9.95-parallel_devel.patch
@@ -95,10 +108,10 @@ Patch9: kdelibs-4.10.0-branding.patch
 Patch12: kdelibs-4.10.0-xdg-menu.patch
 
 # patch KStandardDirs to use %{_libexecdir}/kde4 instead of %{_libdir}/kde4/libexec
-Patch14: kdelibs-4.9.97-libexecdir.patch
+Patch14: kdelibs-4.11.3-libexecdir.patch
 
 # kstandarddirs changes: search /etc/kde, find %{_kde4_libexecdir}
-Patch18: kdelibs-4.10.0-kstandarddirs.patch
+Patch18: kdelibs-4.11.97-kstandarddirs.patch
 
 # set build type
 Patch20: kdelibs-4.10.0-cmake.patch
@@ -109,6 +122,7 @@ Patch20: kdelibs-4.10.0-cmake.patch
 # -DCMAKE_SKIP_RPATH:BOOL=ON (finally)
 Patch27: kdelibs-4.10.0-no_rpath.patch
 
+## libplasma PackageKit integration
 # Trigger installation of missing components when installing a package.
 # https://git.reviewboard.kde.org/r/102291/
 Patch41: 0002-Trigger-installation-of-missing-components-when-inst.patch
@@ -136,15 +150,19 @@ Patch53: kdelibs-4.7.2-kjs-s390.patch
 # return valid locale (RFC 1766)
 Patch54: kdelibs-4.8.4-kjs-locale.patch
 
-# patch FindSamba.cmake to find samba4 libs (using pkg-config hints)
-# https://git.reviewboard.kde.org/r/106861/
-Patch55: FindSamba.cmake-help-find-samba4-more-reliably.patch
+# borrow from  opensuse
+# https://build-test.opensuse.org/package/view_file/home:coolo:test/kdelibs4/0001-Drop-Nepomuk-from-KParts-LINK_INTERFACE_LIBRARIES.patch
+Patch55: Drop-Nepomuk-from-KParts-LINK_INTERFACE_LIBRARIES.patch
+
+# candidate fix for: kde deamon crash on wakeup
+# https://bugs.kde.org/show_bug.cgi?id=288410
+Patch56: kdelibs-kdebug288410.patch
 
 # make filter working, TODO: upstream?  -- rex
 Patch59: kdelibs-4.9.3-kcm_ssl.patch
 
 # disable dot to reduce apidoc size
-Patch61: kdelibs-4.9.3-dot.patch
+Patch61: kdelibs-4.12.90-dot.patch
 
 # make kpac dhcp helper full relro
 Patch62: kdelibs-4.10.5-kpac-relro.patch
@@ -155,7 +173,17 @@ Patch63: kdelibs-4.10.5-cmake-multilib.patch
 # disable strict aliasing for type punned sources
 Patch64: kdelibs-4.10.5-type-punning.patch
 
+# workaround for bz#969524 on arm
+Patch65: kdelibs-4.11.3-arm.patch
+
+# set QT_NO_GLIB in klauncher_main.cpp as a possible fix/workaround for #983110
+Patch66: kdelibs-4.11.3-klauncher-no-glib.patch
+
+# opening a terminal in Konqueror / Dolphin does not inherit environment variables
+Patch67: kdelibs-4.13.2-invokeTerminal.patch
+
 ## upstream
+# 4.14 branch
 
 # revert these commits for
 #https://bugs.kde.org/315578
@@ -165,9 +193,14 @@ Patch090: return-not-break.-copy-paste-error.patch
 Patch091: coding-style-fixes.patch
 Patch092: return-application-icons-properly.patch
 
+# revert disabling of packagekit
+Patch093: turn-the-packagekit-support-feature-off-by-default.patch
+
 ## security fix
 
 # rhel patches
+Patch100: solid-upower-0.99.patch
+Patch101: kdelibs-4.3.4-bz#587016.patch
 
 # disable webkit
 Patch300: kdelibs-4.10.0-webkit.patch
@@ -191,7 +224,7 @@ Requires(postun): /sbin/ldconfig
 BuildRequires: automoc4 >= 0.9.88
 BuildRequires: bison flex
 BuildRequires: bzip2-devel
-BuildRequires: %{cmake} >= 2.8.9
+BuildRequires: cmake >= 2.8.9
 BuildRequires: cups-devel cups
 BuildRequires: gettext-devel
 BuildRequires: giflib-devel
@@ -220,10 +253,10 @@ BuildRequires: pkgconfig(libudev)
 BuildRequires: pkgconfig(libxslt) pkgconfig(libxml-2.0)
 BuildRequires: pkgconfig(OpenEXR)
 BuildRequires: pkgconfig(openssl)
-BuildRequires: pkgconfig(phonon) >= %{phonon_ver} 
+BuildRequires: pkgconfig(phonon) >= %{phonon_ver}
 BuildRequires: pkgconfig(polkit-qt-1)
 BuildRequires: pkgconfig(qca2)
-BuildRequires: pkgconfig(shared-desktop-ontologies) >= %{shared_desktop_ontologies_ver} 
+BuildRequires: pkgconfig(shared-desktop-ontologies) >= %{shared_desktop_ontologies_ver}
 BuildRequires: pkgconfig(shared-mime-info)
 BuildRequires: pkgconfig(soprano) >= %{soprano_ver}
 BuildRequires: pkgconfig(zlib)
@@ -235,7 +268,7 @@ BuildRequires: pkgconfig(zlib)
 %{?upower:Requires: upower}
 %if 0%{?hal:1}
 BuildRequires: hal-devel
-Requires: hal
+Requires: hal-storage-addon
 %endif
 
 %if 0%{?apidocs}
@@ -244,6 +277,12 @@ BuildRequires: doxygen
 BuildRequires: graphviz
 # should probably do something about removing this one, it's quite huge'ish -- Rex
 BuildRequires: qt4-doc
+%endif
+
+%if 0%{?tests}
+%global _kde4_build_tests -DKDE4_BUILD_TESTS:BOOL=ON
+# %%%check
+BuildRequires: dbus-x11 xorg-x11-server-Xvfb
 %endif
 
 Provides: katepart = %{version}-%{release}
@@ -269,8 +308,8 @@ This package includes the common files for the KDE 3 and KDE 4 libraries.
 %package devel
 Summary: Header files for compiling KDE 4 applications
 Provides: plasma-devel = %{version}-%{release}
-Provides: nepomuk-devel = %{version}-%{release}
-Requires: %{name} = %{?epoch:%{epoch}:}%{version}-%{release}
+Requires: %{name}%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
+Requires: %{name}-ktexteditor%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes: kdelibs4-devel < %{version}-%{release}
 Provides:  kdelibs4-devel = %{version}-%{release}
 Provides:  kdelibs4-devel%{?_isa} = %{version}-%{release}
@@ -280,21 +319,56 @@ Obsoletes: kdelibs-experimental-devel < 4.3.75
 Provides:  kdelibs-experimental-devel = %{version}-%{release}
 %endif
 Requires: automoc4 >= 0.9.88
-Requires: %{cmake} >= 2.8.9
-Requires: pkgconfig(libattica) >= %{attica_ver} 
+Requires: cmake >= 2.8.9
+Requires: pkgconfig(libattica) >= %{attica_ver}
 Requires: pkgconfig(openssl)
 Requires: pkgconfig(phonon)
+%if ! 0%{?nepomuk}
 # considered part of nepomuk-devel
+Provides: nepomuk-devel = %{version}-%{release}
 Requires: pkgconfig(shared-desktop-ontologies) pkgconfig(soprano)
 Requires: qt4-devel
 %if 0%{?webkit}
 Requires: pkgconfig(QtWebKit)
+%endif
 %endif
 %{?x_deps:Requires: %{x_deps}}
 
 %description devel
 This package includes the header files you will need to compile
 applications for KDE 4.
+
+## TODO: split out ktexteditor-devel bits too? -- rex
+%package ktexteditor
+Summary: KDE4 Text Editor component library
+Requires: %{name}%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
+%if ! 0%{?bootstrap}
+Requires: kate-part%{?_isa}
+%endif
+%description ktexteditor
+%{summary}
+
+%package webkit
+Summary: KDE WebKit support library
+# upgrade path, when -webkit subpkg landed
+Obsoletes: kdelibs < 6:4.13.2-6
+Provides:  kdelibs4-webkit = %{version}-%{release}
+%{?_isa:Provides: kdelibs4-webkit%{?_isa} = %{version}-%{release}}
+Requires: %{name}%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
+%description webkit
+%{summary}.
+
+%package webkit-devel
+Summary: Development files for KDE WebKit support library
+# upgrade path, when -webkit subpkg landed
+Obsoletes: kdelibs-devel < 6:4.13.2-6
+Provides:  kdelibs4-webkit-devel = %{version}-%{release}
+%{?_isa:Provides: kdelibs4-webkit-devel%{?_isa} = %{version}-%{release}}
+Requires: %{name}-webkit%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
+Requires: %{name}-devel%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
+Requires: pkgconfig(QtWebKit)
+%description webkit-devel
+%{summary}.
 
 %package apidocs
 Summary: KDE 4 API documentation
@@ -334,8 +408,6 @@ sed -i -e "s|@@VERSION_RELEASE@@|%{version}-%{release}|" kio/kio/kprotocolmanage
 %patch27 -p1 -b .no_rpath
 
 # libplasma PackageKit integration
-## hrm, seems only 0001 is upstreamed so far, need to poke Kevin why that is.  -- rex
-#patch40 -p1 -b .libplasma-pk-0001
 %patch41 -p1 -b .libplasma-pk-0002
 %patch42 -p1 -b .libplasma-pk-0003
 
@@ -348,21 +420,28 @@ sed -i -e "s|@@VERSION_RELEASE@@|%{version}-%{release}|" kio/kio/kprotocolmanage
 %patch52 -p1 -b .SOLID_UPNP
 %patch53 -p1 -b .kjs-s390
 %patch54 -p1 -b .kjs-locale
-%patch55 -p1 -b .FindSamba-samba4
+%patch55 -p1 -b .Drop-Nepomuk-from-KParts-LINK_INTERFACE_LIBRARIES
+%patch56 -p1 -b .kdebug288410
 %patch59 -p1 -b .filter
 %patch61 -p1 -b .dot
 %patch62 -p1 -b .relro
 %patch63 -p1 -b .multilib
 %patch64 -p2 -b .type_pun
+%patch65 -p1 -b .arm-plasma
+%patch66 -p1 -b .klauncher-no-glib
+%patch67 -p1 -b .invokeTerminal
 
 # upstream patches
 %patch090 -p1 -R -b .return-not-break.-copy-paste-error
 %patch091 -p1 -R -b .coding-style-fixes.patch
 %patch092 -p1 -R -b .return-application-icons-properly
+%patch093 -p1 -R -b .turn-the-packagekit-support-feature-off-by-default
 
 # security fixes
 
 # rhel patches
+%patch100 -p1 -b .solid-upower099
+%patch101 -p1 -b .kdelibs-4.3.4-bz#587016
 %if ! 0%{?webkit}
 %patch300 -p1 -b .webkit
 %endif
@@ -376,6 +455,7 @@ sed -i -e "s|@@VERSION_RELEASE@@|%{version}-%{release}|" kio/kio/kprotocolmanage
 mkdir -p %{_target_platform}
 pushd %{_target_platform}
 %{cmake_kde4} \
+  -DHUPNP_ENABLED:BOOL=ON \
   -DKAUTH_BACKEND:STRING="PolkitQt-1" \
   -DKDE_DISTRIBUTION_TEXT="%{version}-%{release}%{?fedora: Fedora}%{?rhel: Red Hat Enterprise Linux}" \
   %{?udisks2:-DWITH_SOLID_UDISKS2:BOOL=ON} \
@@ -386,7 +466,7 @@ make %{?_smp_mflags} -C %{_target_platform}
 
 # build apidocs
 %if 0%{?apidocs}
-export QTDOCDIR="%{?_qt4_docdir}%{?!_qt4_docdir:%(pkg-config --variable=docdir Qt 2>/dev/null)}"
+export QTDOCDIR="%{?_qt4_docdir}%{?!_qt4_docdir:%(pkg-config --variable=docdir Qt)}"
 %if 0%{?apidocs_qch}
 export PROJECT_NAME="%{name}"
 export PROJECT_VERSION="%{version}%{?alphatag}"
@@ -407,13 +487,15 @@ mv %{buildroot}%{_kde4_sysconfdir}/xdg/menus/applications.menu \
 # create/own stuff
 # see http://bugzilla.redhat.com/483318
 mkdir -p %{buildroot}%{_kde4_libdir}/kconf_update_bin
+# own fake mimetype dirs (#907667)
+mkdir -p %{buildroot}%{_datadir}/mime/all
 
 ## use ca-certificates' ca-bundle.crt, symlink as what most other
 ## distros do these days (http://bugzilla.redhat.com/521902)
 if [  -f %{buildroot}%{_kde4_appsdir}/kssl/ca-bundle.crt -a \
       -f /etc/pki/tls/certs/ca-bundle.crt ]; then
   ln -sf /etc/pki/tls/certs/ca-bundle.crt \
-         %{buildroot}%{_kde4_appsdir}/kssl/ca-bundle.crt 
+         %{buildroot}%{_kde4_appsdir}/kssl/ca-bundle.crt
 fi
 
 # move devel symlinks
@@ -463,28 +545,57 @@ done
 mv "%{buildroot}%{_kde4_appsdir}/cmake/modules/KDELibs4LibraryTargets-release.cmake" \
    "%{buildroot}%{_kde4_appsdir}/cmake/modules/KDELibs4LibraryTargets-%{_arch}.cmake"
 
+%if 0%{?hal:1}
+install -p -m644 -D %{SOURCE10} %{buildroot}/etc/kde/env/SOLID_HAL_LEGACY.sh
+%endif
+
+# this gets installed conditionally if using cmake < 2.8.12.1
+# let's just simplify matters and make it unconditional
+rm -fv %{buildroot}%{_mandir}/man1/kdecmake.1*
+
+# rpm macros
+install -p -m644 -D %{SOURCE1} \
+  %{buildroot}%{rpm_macros_dir}/macros.kdelibs4
+sed -i \
+  -e "s|@@NAME@@|%{name}|g" \
+  -e "s|@@EPOCH@@|%{?epoch}%{!?epoch:0}|g" \
+  -e "s|@@VERSION@@|%{version}|g" \
+  -e "s|@@EVR@@|%{?epoch:%{epoch:}}%{version}-%{release}|g" \
+  -e "s|@@KDE_APPLICATIONS_VERSION@@|%{apps_version}|g" \
+  %{buildroot}%{rpm_macros_dir}/macros.kdelibs4
+
+
+%check
+%if 0%{?tests}
+time xvfb-run -a dbus-launch --exit-with-session make -C %{_target_platform}/ test ARGS="--output-on-failure" ||:
+%endif
 
 %post
 /sbin/ldconfig
-touch --no-create %{_kde4_iconsdir}/hicolor &> /dev/null || :
+touch --no-create %{_datadir}/mime/packages &> /dev/null || :
 
 %postun
 /sbin/ldconfig ||:
 if [ $1 -eq 0 ] ; then
-    update-desktop-database -q &> /dev/null
-    update-mime-database %{_kde4_datadir}/mime &> /dev/null
-    touch --no-create %{_kde4_iconsdir}/hicolor &> /dev/null
-    gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
+  touch --no-create %{_kde4_iconsdir}/hicolor &> /dev/null
+  gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
+  update-desktop-database -q &> /dev/null
+  touch --no-create %{_datadir}/mime/packages &> /dev/null || :
+  update-mime-database %{?fedora:-n} %{_datadir}/mime &> /dev/null || :
 fi
 
 %posttrans
+ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 update-desktop-database -q &> /dev/null
-update-mime-database %{_kde4_datadir}/mime >& /dev/null
-gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
+update-mime-database %{_datadir}/mime &> /dev/null || :
 
 %files
 %doc AUTHORS README TODO
 %doc COPYING.LIB
+%if 0%{?hal:1}
+/etc/kde/env/SOLID_HAL_LEGACY.sh
+%endif
+%{rpm_macros_dir}/macros.kdelibs4
 %{_kde4_bindir}/checkXML
 %{_kde4_bindir}/kbuildsycoca4
 %{_kde4_bindir}/kcookiejar4
@@ -525,13 +636,49 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 %{_sysconfdir}/dbus-1/system.d/*
 %{_kde4_datadir}/applications/kde4/kmailservice.desktop
 %{_kde4_datadir}/applications/kde4/ktelnetservice.desktop
-%{_kde4_datadir}/mime/packages/kde.xml
+%{_datadir}/mime/packages/kde.xml
+%dir %{_datadir}/mime/all
 %{_kde4_sharedir}/kde4/services/*
 %{_kde4_sharedir}/kde4/servicetypes/*
 %{_kde4_iconsdir}/hicolor/*/*/*
 %{_kde4_docdir}/HTML/en/sonnet/
 %{_kde4_docdir}/HTML/en/kioslave/
-%{_kde4_libdir}/lib*.so.*
+%{_kde4_libdir}/libkcmutils.so.4*
+%{_kde4_libdir}/libkde3support.so.4*
+%{_kde4_libdir}/libkdeclarative.so.5*
+%{_kde4_libdir}/libkdecore.so.5*
+%{_kde4_libdir}/libkdefakes.so.5*
+%{_kde4_libdir}/libkdesu.so.5*
+%{_kde4_libdir}/libkdeui.so.5*
+%{_kde4_libdir}/libkdnssd.so.4*
+%{_kde4_libdir}/libkemoticons.so.4*
+%{_kde4_libdir}/libkfile.so.4*
+%{_kde4_libdir}/libkhtml.so.5*
+%{_kde4_libdir}/libkidletime.so.4*
+%{_kde4_libdir}/libkimproxy.so.4*
+%{_kde4_libdir}/libkio.so.5*
+%{_kde4_libdir}/libkjsapi.so.4*
+%{_kde4_libdir}/libkjsembed.so.4*
+%{_kde4_libdir}/libkjs.so.4*
+%{_kde4_libdir}/libkmediaplayer.so.4*
+%{_kde4_libdir}/libknewstuff2.so.4*
+%{_kde4_libdir}/libknewstuff3.so.4*
+%{_kde4_libdir}/libknotifyconfig.so.4*
+%{_kde4_libdir}/libkntlm.so.4*
+%{_kde4_libdir}/libkparts.so.4*
+%{_kde4_libdir}/libkprintutils.so.4*
+%{_kde4_libdir}/libkpty.so.4*
+%{_kde4_libdir}/libkrosscore.so.4*
+%{_kde4_libdir}/libkrossui.so.4*
+%{_kde4_libdir}/libkunitconversion.so.4*
+%{_kde4_libdir}/libkunittest.so.4*
+%{_kde4_libdir}/libkutils.so.4*
+%{_kde4_libdir}/libnepomukquery.so.4*
+%{_kde4_libdir}/libnepomuk.so.4*
+%{_kde4_libdir}/libnepomukutils.so.4*
+%{_kde4_libdir}/libplasma.so.3*
+%{_kde4_libdir}/libsolid.so.4*
+%{_kde4_libdir}/libthreadweaver.so.4*
 %{_kde4_libdir}/libkdeinit4_*.so
 %{_kde4_libdir}/kconf_update_bin/
 %dir %{_kde4_libdir}/kde4/
@@ -544,13 +691,20 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 %{_kde4_libexecdir}/kio_http_cache_cleaner
 %{_kde4_libexecdir}/kioslave
 %{_kde4_libexecdir}/klauncher
-# see kio/misc/kpac/README.wpad 
+# see kio/misc/kpac/README.wpad
 %attr(4755,root,root) %{_kde4_libexecdir}/kpac_dhcp_helper
 %{_kde4_libexecdir}/ksendbugmail
 %{_kde4_libexecdir}/lnusertemp
 %{_kde4_libexecdir}/start_kdeinit
 %{_kde4_libexecdir}/start_kdeinit_wrapper
-%{_kde4_libdir}/kde4/plugins/
+%dir %{_kde4_libdir}/kde4/plugins/
+%dir %{_kde4_libdir}/kde4/plugins/designer/
+%{_kde4_libdir}/kde4/plugins/designer/kde3supportwidgets.so
+%{_kde4_libdir}/kde4/plugins/designer/kdedeprecated.so
+%{_kde4_libdir}/kde4/plugins/designer/kdewidgets.so
+%{_kde4_libdir}/kde4/plugins/imageformats/
+%{_kde4_libdir}/kde4/plugins/kauth/
+%{_kde4_libdir}/kde4/plugins/script/
 %{_kde4_sysconfdir}/xdg/menus/*.menu
 %{_mandir}/man1/checkXML.1*
 %{_mandir}/man1/kde4-config.1*
@@ -564,6 +718,16 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 %{_mandir}/man8/kded4.8*
 %{_mandir}/man8/kdeinit4.8*
 %{_mandir}/man8/meinproc4.8*
+
+%if 0%{?webkit}
+%post webkit -p /sbin/ldconfig
+%postun webkit -p /sbin/ldconfig
+
+%files webkit
+%{_kde4_libdir}/libkdewebkit.so.5*
+%{_kde4_libdir}/kde4/plugins/designer/kdewebkitwidgets.so
+%endif
+
 
 %files common
 %{_kde4_bindir}/preparetips
@@ -579,7 +743,6 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 
 %files devel
 %doc KDE4PORTING.html
-%{_mandir}/man1/kdecmake.1*
 %{_mandir}/man1/makekdewidgets.1*
 %{_mandir}/man1/kconfig_compiler.1*
 %{_mandir}/man1/preparetips.1*
@@ -591,6 +754,32 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 %{_kde4_includedir}/*
 %{_kde4_libdir}/cmake/KDeclarative/
 %{_kde4_libdir}/kde4/devel/
+
+%if 0%{?webkit}
+%exclude %{_kde4_includedir}/kdewebkit_export.h
+%exclude %{_kde4_includedir}/kgraphicswebview.h
+%exclude %{_kde4_includedir}/kwebpage.h
+%exclude %{_kde4_includedir}/kwebpluginfactory.h
+%exclude %{_kde4_includedir}/kwebview.h
+%exclude %{_kde4_includedir}/kwebwallet.h
+%exclude %{_kde4_libdir}/kde4/devel/libkdewebkit.so
+
+%files webkit-devel
+%{_kde4_includedir}/kdewebkit_export.h
+%{_kde4_includedir}/kgraphicswebview.h
+%{_kde4_includedir}/kwebpage.h
+%{_kde4_includedir}/kwebpluginfactory.h
+%{_kde4_includedir}/kwebview.h
+%{_kde4_includedir}/kwebwallet.h
+%{_kde4_libdir}/kde4/devel/libkdewebkit.so
+%endif
+
+%post ktexteditor -p /sbin/ldconfig
+%postun ktexteditor -p /sbin/ldconfig
+
+%files ktexteditor
+%{_kde4_libdir}/libktexteditor.so.4*
+
 
 %if 0%{?apidocs}
 %files apidocs
@@ -604,6 +793,22 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 
 
 %changelog
+* Tue Jul 21 2015 Jan Grulich <jgrulich@redhat.com> - 6:4.14.9-4
+- Restore old patch for proper restoring of print setting
+  Resolves: bz#1197804
+
+* Fri Jun 05 2015 Jan Grulich <jgrulich@redhat.com> - 6:4.14.9-3
+- Drop nepomuk subpackages
+
+* Wed May 27 2015 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-2
+- Rebuild, we need also aarch64 build
+
+* Mon May 25 2015 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-1
+- Re-base to 4.14.8 (sync with F21)
+
+* Mon Apr 13 2015 Lukáš Tinkl <ltinkl@redhat.com> - 6:4.10.5-7
+- Resolves: #1202801 - Backport patch to with upower 1.0 API
+
 * Tue Jan 28 2014 Daniel Mach <dmach@redhat.com> - 6:4.10.5-6
 - Mass rebuild 2014-01-24
 
@@ -1147,7 +1352,7 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - fix build failure triggered by "build fix" (patch by Jonathan Riddell)
 
 * Mon Nov 22 2010 Lukas Tinkl <ltinkl@redhat.com> - 4.5.80-3
-- don't build Solid HAL backend, rely on udisks/upower/udev only 
+- don't build Solid HAL backend, rely on udisks/upower/udev only
   (aka project HALsectomy)
 
 * Sat Nov 20 2010 Rex Dieter <rdieter@fedoraproject.org> - 4.5.80-2
@@ -1169,7 +1374,7 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - backport configChanged() for wallpaper
 
 * Fri Oct 15 2010 Rex Dieter <rdieter@fedoraproject.org> - 4.5.2-6
-- kio/krun patch so kde services can open urls directly too 
+- kio/krun patch so kde services can open urls directly too
 
 * Fri Oct 08 2010 Rex Dieter <rdieter@fedoraproject.org> - 4.5.2-5
 - switching comic in comic applet crashes plasma (kde#253387,rh#640619)
@@ -1315,11 +1520,11 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - make Requires: kdelibs-common versioned
 
 * Sun Feb 28 2010 Rex Dieter <rdieter@fedoraproject.org> - 6:4.4.1-3
-- put back CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE to avoid 
+- put back CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE to avoid
   %%_libdir/kde/devel rpaths (#568495)
 
 * Sun Feb 28 2010 Rex Dieter <rdieter@fedoraproject.org> - 6:4.4.1-2
-- update no_rpath patch, revert back to 
+- update no_rpath patch, revert back to
   CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE (#568495)
 
 * Sat Feb 27 2010 Rex Dieter <rdieter@fedoraproject.org> - 6:4.4.1-1
@@ -1340,10 +1545,10 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 
 * Fri Feb 12 2010 Rex Dieter <rdieter@fedoraproject.org> - 6:4.4.0-5
 - khtml_scrolling patch
-- drop khtml_svg_no_var_tracking_assignments patch 
+- drop khtml_svg_no_var_tracking_assignments patch
 
 * Tue Feb 09 2010 Rex Dieter <rdieter@fedoraproject.org> - 6:4.4.0-4
-- depend on version of phonon,strigi,soprano built against 
+- depend on version of phonon,strigi,soprano built against
 
 * Tue Feb 09 2010 Rex Dieter <rdieter@fedoraproject.org> - 6:4.4.0-3
 - respin
@@ -1358,7 +1563,7 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - -apidocs: build as normal noarch subpkg
 
 * Tue Feb 02 2010 Rex Dieter <rdieter@fedoraproject.org> - 4.3.98-3
-- respin no_rpath patch, add LIB_INSTALL_DIR rpath only if not in 
+- respin no_rpath patch, add LIB_INSTALL_DIR rpath only if not in
   CMAKE_SYSTEM_LIBRARY_PATH.  added some status messages to help debug.
 
 * Mon Feb 01 2010 Rex Dieter <rdieter@fedoraproject.org> - 4.3.98-2
@@ -1621,7 +1826,7 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - Provides: kross(javascript) kross(qtscript)  (#490586)
 
 * Thu Mar 12 2009 Than Ngo <than@redhat.com> - 4.2.1-6
-- apply patch to fix encoding for Qt-4.5.0 
+- apply patch to fix encoding for Qt-4.5.0
 
 * Mon Mar 09 2009 Than Ngo <than@redhat.com> - 4.2.1-5
 - apply patch to fix issue in CSS style that causes konqueror shows a blank page
@@ -1668,7 +1873,7 @@ gtk-update-icon-cache %{_kde4_iconsdir}/hicolor &> /dev/null || :
 - kded/kdirwatch patch (kde#182472)
 
 * Fri Jan 30 2009 Lukáš Tinkl <ltinkl@redhat.com> 4.2.0-6
-- Emit the correct FilesRemoved signal if the job was aborted in the middle of its operation, 
+- Emit the correct FilesRemoved signal if the job was aborted in the middle of its operation,
   otherwise it can result in confusion and data loss (overwriting files with files
   that don't exist). kdebug:118593
 - Fix "klauncher hangs when kdeinit4 dies" -- this happened because
