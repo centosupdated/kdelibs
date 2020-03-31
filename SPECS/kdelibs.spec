@@ -42,7 +42,7 @@ Summary: KDE Libraries
 # shipped with kde applications, version...
 %global apps_version 15.04.1
 Version: 4.14.8
-Release: 11%{?dist}
+Release: 12%{?dist}
 
 Name: kdelibs
 Epoch: 6
@@ -804,9 +804,13 @@ update-mime-database %{_datadir}/mime &> /dev/null || :
 
 
 %changelog
+* Wed Aug 14 2019 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-12
+- Bump build due to z-stream fix
+  Resolves: bz#1740737
+
 * Thu Aug 08 2019 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-11
 - KConfig: malicious .desktop files would execute code
-  Resolves: bz#1740736
+  Resolves: bz#1738782
 
 * Thu Jun 06 2019 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-10
 - Do not fork konsole process when opening terminal from apps using dolphin-part
