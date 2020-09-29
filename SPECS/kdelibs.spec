@@ -42,7 +42,7 @@ Summary: KDE Libraries
 # shipped with kde applications, version...
 %global apps_version 15.04.1
 Version: 4.14.8
-Release: 12%{?dist}
+Release: 13%{?dist}
 
 Name: kdelibs
 Epoch: 6
@@ -200,6 +200,9 @@ Patch092: return-application-icons-properly.patch
 
 # revert disabling of packagekit
 Patch093: turn-the-packagekit-support-feature-off-by-default.patch
+
+# fix FindTaglib.cmake
+Patch094: kdelibs-fix-findtaglib-cmake.patch
 
 ## security fix
 # Bug 1452068 - CVE-2017-8422 kdelibs: kauth: service invoking dbus is not properly checked and allows local privilege escalation
@@ -445,6 +448,7 @@ sed -i -e "s|@@VERSION_RELEASE@@|%{version}-%{release}|" kio/kio/kprotocolmanage
 %patch091 -p1 -R -b .coding-style-fixes.patch
 %patch092 -p1 -R -b .return-application-icons-properly
 %patch093 -p1 -R -b .turn-the-packagekit-support-feature-off-by-default
+%patch094 -p1 -b .fix-findtaglib-cmake
 
 # security fixes
 %patch80 -p1 -b .kdelibs-kauth-CVE-2017-8422
@@ -804,6 +808,10 @@ update-mime-database %{_datadir}/mime &> /dev/null || :
 
 
 %changelog
+* Tue Feb 18 2020 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-13
+- Fix FindTaglib.cmake file to properly detect version
+  Resolves: bz#1561281
+
 * Wed Aug 14 2019 Jan Grulich <jgrulich@redhat.com> - 6:4.14.8-12
 - Bump build due to z-stream fix
   Resolves: bz#1740737
